@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d0e10">
+<title>lemaire_bukchon_360</title>
+<style>
+:root{
+  --bg:#0d0e10; --panel:rgba(18,19,22,.72); --line:rgba(255,255,255,.12);
+  --fg:#eceae6; --mute:#9a9893; --acc:#e8b36a; --acc-ink:#1a1408;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);overflow:hidden;overscroll-behavior:none;
+  font:13px/1.4 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#app{position:fixed;inset:0;background:var(--bg);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+.glass{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line)}
+/* top bar */
+#top{position:absolute;top:max(12px,env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:10px;align-items:center;pointer-events:none}
+#brand{padding:7px 12px;border-radius:9px;font-weight:700;letter-spacing:.08em;font-size:12px;white-space:nowrap}
+#brand b{color:var(--acc)}
+#fname{padding:7px 12px;border-radius:9px;max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute);display:none}
+#fname i{font-style:normal;color:var(--acc);margin-left:6px}
+#hud{margin-left:auto;padding:7px 12px;border-radius:9px;color:var(--mute);font-variant-numeric:tabular-nums;font-size:12px;display:none}
+#mode{padding:7px 12px;border-radius:9px;background:var(--acc);color:var(--acc-ink);font-weight:700;font-size:12px;display:none;white-space:nowrap}
+/* toolbar */
+#bar{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:14px;max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+#bar button{display:flex;align-items:center;gap:7px;padding:9px 13px;border:0;border-radius:10px;background:transparent;color:var(--fg);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s}
+#bar button:hover{background:rgba(255,255,255,.09)}
+#bar button:active{transform:translateY(1px)}
+#bar button.on{background:var(--acc);color:var(--acc-ink)}
+#bar button:disabled{opacity:.35;pointer-events:none}
+#bar svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#bar .sep{width:1px;margin:6px 2px;background:var(--line);flex:none}
+/* panorama picker */
+#thumbs{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 62px);display:flex;gap:6px;padding:6px;border-radius:12px;max-width:calc(100vw - 32px);overflow-x:auto;scrollbar-width:thin}
+#thumbs button{flex:none;width:112px;height:56px;border-radius:7px;border:2px solid transparent;background:#222 center/cover no-repeat;cursor:pointer;position:relative;overflow:hidden}
+#thumbs button.on{border-color:var(--acc)}
+#thumbs button span{position:absolute;left:0;right:0;bottom:0;font-size:10.5px;font-weight:600;padding:2px 5px;background:rgba(0,0,0,.6);color:#ddd;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* splash / loading */
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:none}
+#empty .card{max-width:420px;width:100%;text-align:center;padding:34px 26px;border-radius:18px}
+#empty h1{font-size:20px;letter-spacing:.08em;margin-bottom:10px}
+#empty h1 b{color:var(--acc)}
+#empty p{color:var(--mute)}
+#prog{height:3px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:18px;overflow:hidden}
+#prog div{height:100%;width:0;background:var(--acc);transition:width .2s}
+#busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
+#busy div{padding:12px 18px;border-radius:12px;font-variant-numeric:tabular-nums}
+#toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);padding:9px 16px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis}
+#toast.show{opacity:1}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s}
+#app.immersive #top,#app.immersive #thumbs{display:none!important}
+#app.immersive #bar{opacity:.35;transition:opacity .2s}#app.immersive #bar:hover{opacity:1}
+@media (max-width:640px){#bar button span{display:none}#bar button{padding:10px}#hud{display:none!important}#fname{max-width:40vw}
+  #thumbs button{width:96px;height:48px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+
+  <div id="empty">
+    <div class="card glass">
+      <h1>LEMAIRE BUKCHON <b>360</b></h1>
+      <p id="emsg">파노라마를 불러오는 중…</p>
+      <div id="prog"><div></div></div>
+    </div>
+  </div>
+
+  <div id="top">
+    <div id="brand" class="glass">LEMAIRE BUKCHON <b>360</b></div>
+    <div id="fname" class="glass"></div>
+    <div id="mode">2점투시 고정</div>
+    <div id="hud" class="glass"></div>
+  </div>
+
+  <div id="thumbs" class="glass"></div>
+
+  <div id="bar" class="glass">
+    <button id="bReset" title="2점투시 기본화면 (R)" disabled><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span>리셋</span></button>
+    <button id="bLock" title="2점투시 고정 (L)" disabled><svg viewBox="0 0 24 24"><path d="M5 20V8l7-4 7 4v12"/><path d="M5 20h14M9 20V11M15 20V11"/></svg><span>2점투시 고정</span></button>
+    <button id="bSave" title="현재 화면 JPG 저장 (S)" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>저장</span></button>
+    <div class="sep"></div>
+    <button id="bFull" title="전체화면 (F)"><svg viewBox="0 0 24 24" id="iFull"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="tFull">전체화면</span></button>
+  </div>
+
+  <div id="busy"><div class="glass">불러오는 중…</div></div>
+  <div id="toast" class="glass"></div>
+  <div id="flash"></div>
+</div>
+
+<script>
+"use strict";
+(() => {
+/* ---------------- panoramas ---------------- */
+const PANOS = [
+  { name:"Panorama 1", file:"panorama1", lo:"img/panorama1_4k.jpg", hi:"img/panorama1_8k.jpg", thumb:"img/panorama1_thumb.jpg" },
+  { name:"Panorama 2", file:"panorama2", lo:"img/panorama2_4k.jpg", hi:"img/panorama2_8k.jpg", thumb:"img/panorama2_thumb.jpg" },
+];
+const HI_W = 8192;                   // width of the "hi" files
+
+const $ = id => document.getElementById(id);
+const app = $("app"), cv = $("gl");
+const defFov = () => innerHeight > innerWidth ? 90 : 75;   // vertical FOV (deg) of the default view (wider on portrait phones)
+const FOV_MIN = 25, FOV_MAX = 115;
+const SHIFT_MAX = 1.6;               // max lens shift (in tan units) in 2-point lock
+
+/* ---------------- WebGL2 ---------------- */
+const gl = cv.getContext("webgl2", {antialias:false, alpha:false, preserveDrawingBuffer:false, premultipliedAlpha:false});
+if (!gl) { $("emsg").innerHTML = "이 브라우저는 WebGL2를 지원하지 않습니다.<br>최신 Chrome / Safari / Samsung Internet에서 열어주세요."; $("prog").remove(); return; }
+const MAX_TEX = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+const MAX_VP = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+const CAN_HI = MAX_TEX >= HI_W;
+
+const VS = `#version 300 es
+in vec2 p; out vec2 n; void main(){ n=p; gl_Position=vec4(p,0.,1.); }`;
+const FS = `#version 300 es
+precision highp float;
+in vec2 n; out vec4 o;
+uniform sampler2D tex; uniform mat3 R; uniform vec2 k; uniform float shift;
+const float PI=3.14159265358979;
+void main(){
+  vec3 d = normalize(R * vec3(n.x*k.x, n.y*k.y + shift, 1.0));   // R columns: right, up, forward
+  float lon = atan(d.x, -d.z);
+  float lat = asin(clamp(d.y,-1.,1.));
+  vec2 uv = vec2(0.5 + lon/(2.*PI), 0.5 - lat/PI);
+  vec2 dx = dFdx(uv), dy = dFdy(uv);                              // fix mip seam at lon = ±180°
+  dx.x -= sign(dx.x)*step(0.5,abs(dx.x)); dy.x -= sign(dy.x)*step(0.5,abs(dy.x));
+  o = vec4(textureGrad(tex, vec2(fract(uv.x), uv.y), dx, dy).rgb, 1.);
+}`;
+function sh(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const aP = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+const uR = gl.getUniformLocation(prog, "R"), uK = gl.getUniformLocation(prog, "k"), uS = gl.getUniformLocation(prog, "shift");
+gl.uniform1i(gl.getUniformLocation(prog, "tex"), 0);
+let tex = null;
+
+/* ---------------- view state ---------------- */
+const V = { yaw:0, pitch:0, fov:defFov(), shift:0, lock:false, vyaw:0, vpitch:0 };
+let loaded = false, dirty = true;
+const rad = d => d*Math.PI/180, deg = r => r*180/Math.PI;
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(cv.clientWidth*dpr), h = Math.round(cv.clientHeight*dpr);
+  if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; dirty = true; }
+}
+function draw(w = cv.width, h = cv.height){
+  gl.viewport(0, 0, w, h);
+  if (!loaded){ gl.clearColor(.05,.055,.063,1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+  const y = rad(V.yaw), p = V.lock ? 0 : rad(V.pitch);
+  const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p);
+  // columns: right, up, forward  (forward at yaw0/pitch0 = -Z = image centre)
+  gl.uniformMatrix3fv(uR, false, [ cy,0,sy,  -sy*sp,cp,cy*sp,  sy*cp,sp,-cy*cp ]);
+  gl.uniform1f(uS, V.lock ? V.shift : 0);
+  const t = Math.tan(rad(V.fov)/2);
+  gl.uniform2f(uK, t*w/h, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function hud(){
+  if (!loaded) return;
+  const yaw = ((V.yaw % 360) + 540) % 360 - 180;
+  $("hud").textContent = V.lock
+    ? `방향 ${yaw.toFixed(0)}° · 시프트 ${(V.shift*100).toFixed(0)}% · 화각 ${V.fov.toFixed(0)}°`
+    : `방향 ${yaw.toFixed(0)}° · 상하 ${V.pitch.toFixed(0)}° · 화각 ${V.fov.toFixed(0)}°`;
+}
+function loop(){
+  resize();
+  if (!drag && (Math.abs(V.vyaw) > .01 || Math.abs(V.vpitch) > .01)){   // inertia
+    move(V.vyaw, V.vpitch); V.vyaw *= .88; V.vpitch *= .88;
+  }
+  if (dirty){ draw(); hud(); dirty = false; }
+  requestAnimationFrame(loop);
+}
+function move(dyaw, dpitch){
+  V.yaw += dyaw;
+  if (V.lock) V.shift = clamp(V.shift + Math.tan(rad(dpitch))*1.0, -SHIFT_MAX, SHIFT_MAX);
+  else V.pitch = clamp(V.pitch + dpitch, -89.9, 89.9);
+  dirty = true;
+}
+function zoom(f){ V.fov = clamp(V.fov*f, FOV_MIN, FOV_MAX); dirty = true; }
+
+/* ---------------- input ---------------- */
+let drag = null; const ptrs = new Map(); let pinch0 = 0, fov0 = 0;
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 2){ const [a,b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x-b.x, a.y-b.y); fov0 = V.fov; drag = null; return; }
+  drag = {x:e.clientX, y:e.clientY, t:performance.now()}; V.vyaw = V.vpitch = 0; cv.classList.add("drag");
+});
+cv.addEventListener("pointermove", e => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 2){ const [a,b] = [...ptrs.values()]; const d = Math.hypot(a.x-b.x, a.y-b.y);
+    if (pinch0 > 0){ V.fov = clamp(fov0*pinch0/d, FOV_MIN, FOV_MAX); dirty = true; } return; }
+  if (!drag || !loaded) return;
+  const k = V.fov / cv.clientHeight;                      // degrees per CSS pixel
+  const dy = (e.clientX - drag.x)*k, dp = (e.clientY - drag.y)*k;
+  move(-dy, dp);
+  const cap = 2.5;                                        // inertia: smoothed, capped (deg/frame)
+  V.vyaw = clamp(V.vyaw*.5 - dy*.5, -cap, cap); V.vpitch = clamp(V.vpitch*.5 + dp*.5, -cap, cap);
+  drag.x = e.clientX; drag.y = e.clientY; drag.t = performance.now();
+});
+const up = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = 0;
+  if (drag && performance.now() - drag.t > 60){ V.vyaw = V.vpitch = 0; }
+  if (!ptrs.size){ drag = null; cv.classList.remove("drag"); } };
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+cv.addEventListener("wheel", e => { e.preventDefault(); if (loaded) zoom(Math.exp(e.deltaY*0.0012)); }, {passive:false});
+cv.addEventListener("dblclick", () => loaded && reset());
+// iOS Safari: stop page pinch-zoom / bounce stealing the gestures
+document.addEventListener("gesturestart", e => e.preventDefault());
+
+window.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "f") toggleFull();
+  else if (!loaded) return;
+  else if (k === "r") reset();
+  else if (k === "l") toggleLock();
+  else if (k === "s") save();
+  else if (k === "arrowright" || k === "pagedown") show(cur + 1);
+  else if (k === "arrowleft" || k === "pageup") show(cur - 1);
+  else if (k === "arrowup") move(0, 5);
+  else if (k === "arrowdown") move(0, -5);
+  else if (k === "+" || k === "=") zoom(1/1.1);
+  else if (k === "-" || k === "_") zoom(1.1);
+  else return;
+  e.preventDefault();
+});
+
+/* ---------------- actions ---------------- */
+function reset(){ Object.assign(V, {yaw:0, pitch:0, shift:0, fov:defFov(), vyaw:0, vpitch:0}); dirty = true; toast("2점투시 기본화면"); }
+function toggleLock(){
+  V.lock = !V.lock;
+  if (V.lock){ V.shift = clamp(Math.tan(rad(V.pitch)), -SHIFT_MAX, SHIFT_MAX); V.pitch = 0; }   // keep the same target
+  else { V.pitch = deg(Math.atan(V.shift)); V.shift = 0; }
+  V.vpitch = 0;
+  $("bLock").classList.toggle("on", V.lock); $("mode").style.display = V.lock ? "block" : "none";
+  toast(V.lock ? "2점투시 고정: 수직선 유지, 상하 드래그 = 시프트" : "2점투시 고정 해제");
+  dirty = true;
+}
+function save(){
+  // render at up to 2× screen resolution (long side ≤ 4096, within GPU limits)
+  const w0 = cv.width, h0 = cv.height;
+  const s = Math.min(2, 4096/Math.max(cv.clientWidth, cv.clientHeight), MAX_VP[0]/cv.clientWidth, MAX_VP[1]/cv.clientHeight);
+  const w = Math.round(cv.clientWidth*Math.max(s,1)), h = Math.round(cv.clientHeight*Math.max(s,1));
+  cv.width = w; cv.height = h; draw(w, h);
+  cv.toBlob(b => {
+    const base = `lemaire_bukchon_${PANOS[cur]?.file || "360"}`;
+    const yaw = Math.round(((V.yaw % 360) + 360) % 360);
+    const ts = new Date(); const pad = v => String(v).padStart(2, "0");
+    const name = `${base}_view${yaw}${V.lock ? "_2pt" : ""}_${ts.getFullYear()}${pad(ts.getMonth()+1)}${pad(ts.getDate())}-${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}.jpg`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`저장: ${name} (${w}×${h})`);
+  }, "image/jpeg", 0.92);
+  cv.width = w0; cv.height = h0; dirty = true;
+  const f = $("flash"); f.style.transition = "none"; f.style.opacity = .35;
+  requestAnimationFrame(() => { f.style.transition = ""; f.style.opacity = 0; });
+}
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFull(){
+  if (app.classList.contains("immersive")){ app.classList.remove("immersive"); onFs(); return; }
+  if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const req = app.requestFullscreen || app.webkitRequestFullscreen;
+  const fallback = () => { app.classList.add("immersive"); onFs(); };   // API blocked (iPhone, embedded frames)
+  if (!req || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return fallback();
+  let done = false; const fb = () => { if (!done && !fsEl()){ done = true; fallback(); } };
+  try { const p = req.call(app); if (p && p.catch) p.catch(fb); } catch { fb(); }
+  setTimeout(fb, 800);                                                    // request silently ignored
+}
+function onFs(){
+  const on = !!fsEl() || app.classList.contains("immersive");
+  $("tFull").textContent = on ? "창 모드" : "전체화면";
+  $("iFull").innerHTML = on ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+  dirty = true;
+}
+document.addEventListener("fullscreenchange", onFs); document.addEventListener("webkitfullscreenchange", onFs);
+let tt; function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200); }
+
+$("bReset").onclick = reset; $("bLock").onclick = toggleLock; $("bSave").onclick = save; $("bFull").onclick = toggleFull;
+
+/* ---------------- loading ---------------- */
+const blobs = {};                                             // url → Blob (fetched once)
+function fetchBlob(url, onProg){
+  if (blobs[url]) return Promise.resolve(blobs[url]);
+  return fetch(url).then(async r => {
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    const total = +r.headers.get("content-length") || 0;
+    if (!onProg || !total || !r.body) return r.blob();
+    const rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;){ const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; onProg(got/total); }
+    return new Blob(parts, {type:"image/jpeg"});
+  }).then(b => (blobs[url] = b));
+}
+function decode(blob){
+  if (window.createImageBitmap) return createImageBitmap(blob).catch(() => decodeImg(blob));
+  return decodeImg(blob);
+}
+function decodeImg(blob){                                     // fallback for older Safari
+  return new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error("decode")); }; im.src = u; });
+}
+function upload(src){
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src); src.close?.();
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if (tex) gl.deleteTexture(tex);
+  tex = t; dirty = true;
+}
+
+let cur = -1, loadId = 0, first = true;
+function thumbs(){
+  const box = $("thumbs"); box.innerHTML = "";
+  PANOS.forEach((it, i) => {
+    const b = document.createElement("button"); b.className = i === cur ? "on" : ""; b.title = it.name;
+    b.style.backgroundImage = `url(${it.thumb})`;
+    b.innerHTML = `<span>${it.name}</span>`; b.onclick = () => i !== cur && show(i);
+    box.appendChild(b);
+  });
+}
+function label(i, hd){
+  const fn = $("fname"); fn.style.display = "block";
+  fn.innerHTML = `${i+1}/${PANOS.length} · ${PANOS[i].name}${hd === false ? "<i>HD 로딩…</i>" : ""}`;
+}
+async function show(i){
+  i = (i + PANOS.length) % PANOS.length; const id = ++loadId; const it = PANOS[i];
+  const hiReady = CAN_HI && blobs[it.hi];
+  const prog = p => { const pc = Math.round(p*100); $("prog").firstElementChild.style.width = pc + "%";
+    $("busy").firstElementChild.textContent = `불러오는 중… ${pc}%`; };
+  if (!first) $("busy").style.display = "flex";
+  try {
+    const bm = await decode(await fetchBlob(hiReady ? it.hi : it.lo, prog));
+    if (id !== loadId){ bm.close?.(); return; }
+    upload(bm);
+    cur = i; loaded = true;
+    Object.assign(V, {yaw:0, pitch:0, shift:0, fov:defFov(), vyaw:0, vpitch:0});
+    $("empty").style.display = "none"; $("hud").style.display = "block";
+    for (const b of ["bReset","bLock","bSave"]) $(b).disabled = false;
+    label(i, CAN_HI && !hiReady ? false : true); thumbs();
+    if (first){ first = false; toast("드래그해서 둘러보세요 · 핀치로 확대"); }
+  } catch (err){ console.error(err); toast("이미지를 불러오지 못했습니다: " + it.name); return; }
+  finally { if (id === loadId) $("busy").style.display = "none"; }
+  if (!CAN_HI || hiReady) return;
+  // progressive: swap in the 8K version once it arrives (view is kept)
+  try {
+    const bm = await decode(await fetchBlob(it.hi));
+    if (id !== loadId){ bm.close?.(); return; }
+    upload(bm); label(i, true);
+  } catch (err){ console.warn("HD load failed, staying on 4K", err); if (id === loadId) label(i, true); }
+}
+
+window.addEventListener("resize", () => dirty = true);
+thumbs();
+show(0);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
